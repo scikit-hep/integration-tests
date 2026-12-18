@@ -1,0 +1,338 @@
+# Integration test of https://github.com/CoffeaTeam/awkward-lite, installed in
+# place of awkward and awkward-cpp, with the packages tested in ci.yml.
+
+name: Integration Tests (awkward-lite)
+
+on:
+  workflow_dispatch:
+  pull_request:
+  schedule:
+    - cron: '0 2 * * *'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Run every package's tests in the one environment left by the install steps.
+  # Otherwise `uv run` re-syncs the root project first, undoing pins made by
+  # later installs.
+  UV_NO_SYNC: "1"
+  # Awkward, Uproot, Vector and Coffea set this supply-chain cooldown in their
+  # [tool.uv] config, which `uv pip install` only picks up when run from inside
+  # those repos. Setting it here applies it uniformly to every install.
+  UV_EXCLUDE_NEWER: "7 days"
+  # ...but not for Scikit-HEP packages (and the packages tested here), so new
+  # releases of the stack are picked up immediately. There is no environment
+  # variable for exclude-newer-package, so this is passed to `uv pip install`.
+  EXCLUDE_NEWER_EXEMPTIONS: >-
+    --exclude-newer-package=awkward=false
+    --exclude-newer-package=boost-histogram=false
+    --exclude-newer-package=coffea=false
+    --exclude-newer-package=dask-awkward=false
+    --exclude-newer-package=dask-histogram=false
+    --exclude-newer-package=fsspec-xrootd=false
+    --exclude-newer-package=graphed=false
+    --exclude-newer-package=graphed-executors=false
+    --exclude-newer-package=hist=false
+    --exclude-newer-package=histoprint=false
+    --exclude-newer-package=hypothesis-awkward=false
+    --exclude-newer-package=iminuit=false
+    --exclude-newer-package=mplhep=false
+    --exclude-newer-package=mplhep-data=false
+    --exclude-newer-package=scikit-hep-testdata=false
+    --exclude-newer-package=uhi=false
+    --exclude-newer-package=uproot=false
+    --exclude-newer-package=vector=false
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+
+    defaults:
+      run:
+        shell: bash
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    name: Test awkward-lite (${{ matrix.os }}) - 🐍 3.14
+
+    env:
+      FILENAME: awkward-lite-results-${{ matrix.os }}.md
+
+    steps:
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Sync env
+        run: |
+          git lfs install --skip-smudge
+          uv sync
+
+      - name: Clone CoffeaTeam/awkward-lite
+        uses: actions/checkout@v7
+        with:
+          repository: CoffeaTeam/awkward-lite
+          path: repo-awkward-lite
+          submodules: true
+          ref: "main"
+          fetch-depth: 0
+
+      - name: Clone dask-contrib/dask-awkward
+        uses: actions/checkout@v7
+        with:
+          repository: dask-contrib/dask-awkward
+          path: repo-dask-awkward
+          ref: "main"
+          fetch-depth: 0
+          lfs: true
+
+      - name: Clone scikit-hep/uproot5
+        uses: actions/checkout@v7
+        with:
+          repository: scikit-hep/uproot5
+          path: repo-uproot5
+          ref: "main"
+          fetch-depth: 0
+
+      - name: Clone scikit-hep/vector
+        uses: actions/checkout@v7
+        with:
+          repository: scikit-hep/vector
+          path: repo-vector
+          ref: "main"
+          fetch-depth: 0
+
+      - name: Clone scikit-hep/boost-histogram
+        uses: actions/checkout@v7
+        with:
+          repository: scikit-hep/boost-histogram
+          path: repo-boost-histogram
+          submodules: true
+          ref: "develop"
+          fetch-depth: 0
+
+      - name: Clone scikit-hep/hist
+        uses: actions/checkout@v7
+        with:
+          repository: scikit-hep/hist
+          path: repo-hist
+          ref: "main"
+          fetch-depth: 0
+
+      - name: Clone dask-contrib/dask-histogram
+        uses: actions/checkout@v7
+        with:
+          repository: dask-contrib/dask-histogram
+          path: repo-dask-histogram
+          ref: "main"
+          fetch-depth: 0
+
+      - name: Clone scikit-hep/coffea
+        uses: actions/checkout@v7
+        with:
+          repository: scikit-hep/coffea
+          path: repo-coffea
+          ref: "master"
+          fetch-depth: 0
+
+      - name: Build awkward-lite
+        run: |
+          cd repo-awkward-lite
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS -vv . -r requirements-test-full.txt -r requirements-test-ml.txt
+
+      - name: Build dask-awkward
+        run: |
+          cd repo-dask-awkward
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS '.[complete,test]'
+
+      - name: Build uproot
+        run: |
+          cd repo-uproot5
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS . --group=dev ${{ runner.os != 'Windows' && '--group=test-xrootd' || '' }}
+
+      - name: Build vector
+        run: |
+          cd repo-vector
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS . --group=dev --group=test-all
+
+      - name: Build boost-histogram
+        run: |
+          cd repo-boost-histogram
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS -v . --group=test
+
+      - name: Build hist
+        run: |
+          cd repo-hist
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS . --group=test --group=dask --group=plot
+
+      - name: Build dask-histogram
+        run: |
+          cd repo-dask-histogram
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS '.[test]'
+
+      - name: Build coffea
+        run: |
+          cd repo-coffea
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS '.[caches,dask,dask-awkward${{ runner.os == 'Linux' && ',parsl' || '' }}]' --group=test
+
+      - name: Add xdist
+        run: uv pip install pytest-xdist
+
+      - name: Show all versions
+        run: uv pip list
+
+      - name: Ensure awkward is still awkward-lite
+        run: |
+          if uv pip list --format=freeze | grep -iE '^awkward-cpp=='; then
+            echo "::error::awkward-cpp is installed, so awkward-lite was replaced by awkward"
+            exit 1
+          fi
+          uv run python -c "import awkward._cpp, awkward; print('awkward-lite', awkward.__version__)"
+
+      - name: Test CoffeaTeam/awkward-lite
+        id: test-awkward-lite
+        run: |
+          cd repo-awkward-lite
+          if uv run --project .. pytest -vv -rs -p no:asyncio tests --benchmark-disable ${{ matrix.os != 'windows-latest' && '-n 4' || '' }} --timeout=1000; then
+            echo "success=true" >> $GITHUB_OUTPUT
+          else
+            echo "success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Test dask-contrib/dask-awkward
+        id: test-dask-awkward
+        run: |
+          cd repo-dask-awkward
+          if uv run --project .. pytest -vv -rs -p no:asyncio tests --timeout=1000; then
+            echo "success=true" >> $GITHUB_OUTPUT
+          else
+            echo "success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Test scikit-hep/uproot5
+        id: test-uproot
+        run: |
+          cd repo-uproot5
+          if uv run --project .. pytest -vv -rs -p no:asyncio tests --reruns 10 --reruns-delay 30 --only-rerun "(?i)http|ssl|timeout|expired|connection|socket" --timeout=1000; then
+            echo "success=true" >> $GITHUB_OUTPUT
+          else
+            echo "success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Test scikit-hep/vector
+        id: test-vector
+        run: |
+          cd repo-vector
+          if uv run --project .. pytest -vv -rs -p no:asyncio tests --ignore tests/test_notebooks.py --benchmark-disable -n 4 --timeout=1000; then
+            echo "success=true" >> $GITHUB_OUTPUT
+          else
+            echo "success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Test scikit-hep/boost-histogram
+        id: test-boost-histogram
+        run: |
+          cd repo-boost-histogram
+          if uv run --project .. pytest -vv -rs -p no:asyncio tests --timeout=1000; then
+            echo "success=true" >> $GITHUB_OUTPUT
+          else
+            echo "success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Test scikit-hep/hist
+        id: test-hist
+        run: |
+          cd repo-hist
+          if uv run --project .. pytest -vv -rs -p no:asyncio tests --timeout=1000; then
+            echo "success=true" >> $GITHUB_OUTPUT
+          else
+            echo "success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Test dask-contrib/dask-histogram
+        id: test-dask-histogram
+        env:
+          DASK_DATAFRAME__QUERY_PLANNING: "False"
+        run: |
+          cd repo-dask-histogram
+          if uv run --project .. pytest -vv -rs -p no:asyncio tests --timeout=1000; then
+            echo "success=true" >> $GITHUB_OUTPUT
+          else
+            echo "success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Test scikit-hep/coffea
+        id: test-coffea
+        run: |
+          cd repo-coffea
+          if uv run --project .. pytest -vv -rs tests --ignore=tests/test_taskvine_dask.py --ignore=tests/test_taskvine_virtual.py --benchmark-disable -m "not dask_client" -n 4 --timeout=1000 && uv run --project .. pytest -vv -rs tests --ignore=tests/test_taskvine_dask.py --ignore=tests/test_taskvine_virtual.py --benchmark-disable -m "dask_client" -n 4 --timeout=1000; then
+            echo "success=true" >> $GITHUB_OUTPUT
+          else
+            echo "success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Save results to file
+        run: |
+          echo -n "| ${{ matrix.os }}, Python3.14 | " > $FILENAME
+          echo -n "${{ steps.test-awkward-lite.outputs.success == 'true' && '✅' || '❌' }} | " >> $FILENAME
+          echo -n "${{ steps.test-dask-awkward.outputs.success == 'true' && '✅' || '❌' }} | " >> $FILENAME
+          echo -n "${{ steps.test-uproot.outputs.success == 'true' && '✅' || '❌' }} | " >> $FILENAME
+          echo -n "${{ steps.test-vector.outputs.success == 'true' && '✅' || '❌' }} | " >> $FILENAME
+          echo -n "${{ steps.test-boost-histogram.outputs.success == 'true' && '✅' || '❌' }} | " >> $FILENAME
+          echo -n "${{ steps.test-hist.outputs.success == 'true' && '✅' || '❌' }} | " >> $FILENAME
+          echo -n "${{ steps.test-dask-histogram.outputs.success == 'true' && '✅' || '❌' }} | " >> $FILENAME
+          echo "${{ steps.test-coffea.outputs.success == 'true' && '✅' || '❌' }} |" >> $FILENAME
+
+      - name: Upload results artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.FILENAME }}
+          path: ${{ env.FILENAME }}
+
+      - name: Check if tests failed
+        run: |
+          echo ${{ steps.test-awkward-lite.outputs.success == 'true' && ' ' || 'Awkward-lite tests failed' }}
+          echo ${{ steps.test-dask-awkward.outputs.success == 'true' && ' ' || 'Dask-Awkward tests failed' }}
+          echo ${{ steps.test-uproot.outputs.success == 'true' && ' ' || 'Uproot tests failed' }}
+          echo ${{ steps.test-vector.outputs.success == 'true' && ' ' || 'Vector tests failed' }}
+          echo ${{ steps.test-boost-histogram.outputs.success == 'true' && ' ' || 'Boost-Histogram tests failed' }}
+          echo ${{ steps.test-hist.outputs.success == 'true' && ' ' || 'Hist tests failed' }}
+          echo ${{ steps.test-dask-histogram.outputs.success == 'true' && ' ' || 'Dask-Histogram tests failed' }}
+          echo ${{ steps.test-coffea.outputs.success == 'true' && ' ' || 'Coffea tests failed' }}
+          ${{ (steps.test-awkward-lite.outputs.success == 'true' && steps.test-dask-awkward.outputs.success == 'true' && steps.test-uproot.outputs.success == 'true' && steps.test-vector.outputs.success == 'true' && steps.test-boost-histogram.outputs.success == 'true' && steps.test-hist.outputs.success == 'true' && steps.test-dask-histogram.outputs.success == 'true' && steps.test-coffea.outputs.success == 'true') && 'true' || 'false' }}
+
+
+  summary:
+    name: Collect results
+    runs-on: ubuntu-latest
+    needs: [test]
+    if: always()
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: awkward-lite-results-*.md
+          merge-multiple: true
+          path: results
+
+      - name: Generate final summary
+        run: |
+          echo "---" > final_results.md
+          echo "| System Configuration | Awkward-lite | Dask-Awkward | Uproot | Vector | Boost-Histogram | Hist | Dask-Histogram | Coffea |" >> final_results.md
+          echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- |" >> final_results.md
+          cat results/*.md >> final_results.md
+          cat final_results.md > $GITHUB_STEP_SUMMARY
