@@ -151,7 +151,7 @@ jobs:
       - name: Build awkward-lite
         run: |
           cd repo-awkward-lite
-          uv pip install $EXCLUDE_NEWER_EXEMPTIONS -vv . -r requirements-test-full.txt -r requirements-test-ml.txt
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS . -r requirements-test-full.txt -r requirements-test-ml.txt
 
       - name: Build dask-awkward
         run: |
@@ -171,7 +171,7 @@ jobs:
       - name: Build boost-histogram
         run: |
           cd repo-boost-histogram
-          uv pip install $EXCLUDE_NEWER_EXEMPTIONS -v . --group=test
+          uv pip install $EXCLUDE_NEWER_EXEMPTIONS . --group=test
 
       - name: Build hist
         run: |
@@ -206,7 +206,7 @@ jobs:
         id: test-awkward-lite
         run: |
           cd repo-awkward-lite
-          if uv run --project .. pytest -vv -rs -p no:asyncio tests --benchmark-disable ${{ matrix.os != 'windows-latest' && '-n 4' || '' }} --timeout=1000; then
+          if uv run --project .. pytest -p no:asyncio tests --benchmark-disable ${{ matrix.os != 'windows-latest' && '-n 4' || '' }} --timeout=1000; then
             echo "success=true" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
@@ -216,7 +216,7 @@ jobs:
         id: test-dask-awkward
         run: |
           cd repo-dask-awkward
-          if uv run --project .. pytest -vv -rs -p no:asyncio tests --timeout=1000; then
+          if uv run --project .. pytest -p no:asyncio tests --timeout=1000; then
             echo "success=true" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
@@ -226,7 +226,7 @@ jobs:
         id: test-uproot
         run: |
           cd repo-uproot5
-          if uv run --project .. pytest -vv -rs -p no:asyncio tests --reruns 10 --reruns-delay 30 --only-rerun "(?i)http|ssl|timeout|expired|connection|socket" --timeout=1000; then
+          if uv run --project .. pytest -p no:asyncio tests --reruns 10 --reruns-delay 30 --only-rerun "(?i)http|ssl|timeout|expired|connection|socket" --timeout=1000; then
             echo "success=true" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
@@ -236,7 +236,7 @@ jobs:
         id: test-vector
         run: |
           cd repo-vector
-          if uv run --project .. pytest -vv -rs -p no:asyncio tests --ignore tests/test_notebooks.py --benchmark-disable -n 4 --timeout=1000; then
+          if uv run --project .. pytest -p no:asyncio tests --ignore tests/test_notebooks.py --benchmark-disable -n 4 --timeout=1000; then
             echo "success=true" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
@@ -246,7 +246,7 @@ jobs:
         id: test-boost-histogram
         run: |
           cd repo-boost-histogram
-          if uv run --project .. pytest -vv -rs -p no:asyncio tests --timeout=1000; then
+          if uv run --project .. pytest -p no:asyncio tests --timeout=1000; then
             echo "success=true" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
@@ -256,7 +256,7 @@ jobs:
         id: test-hist
         run: |
           cd repo-hist
-          if uv run --project .. pytest -vv -rs -p no:asyncio tests --timeout=1000; then
+          if uv run --project .. pytest -p no:asyncio tests --timeout=1000; then
             echo "success=true" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
@@ -268,7 +268,7 @@ jobs:
           DASK_DATAFRAME__QUERY_PLANNING: "False"
         run: |
           cd repo-dask-histogram
-          if uv run --project .. pytest -vv -rs -p no:asyncio tests --timeout=1000; then
+          if uv run --project .. pytest -p no:asyncio tests --timeout=1000; then
             echo "success=true" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
@@ -278,7 +278,7 @@ jobs:
         id: test-coffea
         run: |
           cd repo-coffea
-          if uv run --project .. pytest -vv -rs tests --ignore=tests/test_taskvine_dask.py --ignore=tests/test_taskvine_virtual.py --benchmark-disable -m "not dask_client" -n 4 --timeout=1000 && uv run --project .. pytest -vv -rs tests --ignore=tests/test_taskvine_dask.py --ignore=tests/test_taskvine_virtual.py --benchmark-disable -m "dask_client" -n 4 --timeout=1000; then
+          if uv run --project .. pytest tests --ignore=tests/test_taskvine_dask.py --ignore=tests/test_taskvine_virtual.py --benchmark-disable -m "not dask_client" -n 4 --timeout=1000 && uv run --project .. pytest tests --ignore=tests/test_taskvine_dask.py --ignore=tests/test_taskvine_virtual.py --benchmark-disable -m "dask_client" -n 4 --timeout=1000; then
             echo "success=true" >> $GITHUB_OUTPUT
           else
             echo "success=false" >> $GITHUB_OUTPUT
